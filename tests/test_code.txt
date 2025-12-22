@@ -1,0 +1,15 @@
+# 简单编译器测试程序
+# 作者：编译原理课程设计小组
+
+# 变量声明
+int a;
+int b;
+int result;
+
+# 赋值和计算
+a = 10;
+b = 20;
+result = a + b * 2;
+
+# 输出结果
+print(result);
