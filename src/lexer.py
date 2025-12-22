@@ -24,6 +24,10 @@ class Lexer:
     # 关键字定义
     KEYWORDS = {
         'int': 'INT',
+        'float': 'FLOAT',
+        'if': 'IF',
+        'else': 'ELSE',
+        'while': 'WHILE',
         'print': 'PRINT'
     }
 
@@ -152,6 +156,10 @@ class Lexer:
             if self.current_char == ';':
                 self.advance()
                 return Token('SEMICOLON', ';')
+
+            if self.current_char == ',':
+                self.advance()
+                return Token('COMMA', ',')
 
             # 如果都不匹配，报错
             self.error(f'无法识别的字符: {self.current_char}')
