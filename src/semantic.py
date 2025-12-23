@@ -54,7 +54,6 @@ class SemanticAnalyzer:
         self.label_count = 0
         self.errors = []
         self.current_function = None
-        self.function_declarations = {}  # 存储函数声明
 
     def new_temp(self):
         """生成新的临时变量"""
@@ -77,8 +76,15 @@ class SemanticAnalyzer:
 
         # 检查是否已存在（在同一作用域内）
         if scope_level < len(self.symbol_tables) and name in self.symbol_tables[scope_level]:
-            # 允许函数重复声明（函数原型）
-            if not (is_function and self.symbol_tables[scope_level][name].is_function):
+            # 允许函数重新声明（函数定义覆盖声明）
+            if is_function and self.symbol_tables[scope_level][name].is_function:
+                # 更新函数信息
+                self.symbol_tables[scope_level][name] = Symbol(
+                    name, symbol_type, scope_level, initialized,
+                    is_function, return_type, params
+                )
+                return True
+            else:
                 self.error(f"Symbol '{name}' already defined in this scope")
                 return False
 
@@ -103,10 +109,6 @@ class SemanticAnalyzer:
             if name in self.symbol_tables[i]:
                 return self.symbol_tables[i][name]
 
-        # 如果在当前作用域没找到，检查全局作用域的函数声明
-        if 0 in self.function_declarations and name in self.function_declarations[0]:
-            return self.function_declarations[0][name]
-
         return None
 
     def enter_scope(self):
@@ -126,6 +128,12 @@ class SemanticAnalyzer:
         error_msg = f"Semantic error{pos_str}: {msg}"
         self.errors.append(error_msg)
         print(f"⚠ {error_msg}")
+
+    def warning(self, msg, position=None):
+        """记录语义警告"""
+        pos_str = f" at {position}" if position else ""
+        warning_msg = f"Semantic warning{pos_str}: {msg}"
+        print(f"⚠ {warning_msg}")
 
     def analyze(self, node):
         """分析AST"""
@@ -152,6 +160,7 @@ class SemanticAnalyzer:
 
         # 添加内置函数
         self.add_symbol('print', 'function', 0, True, True, 'void', [])
+        self.add_symbol('printf', 'function', 0, True, True, 'void', [])
 
     def visit(self, node):
         """访问节点"""
@@ -168,8 +177,14 @@ class SemanticAnalyzer:
 
     def visit_ProgramNode(self, node):
         """访问程序节点"""
+        # 程序入口
+        self.quads.append(Quadruple('PROG', 'START', None, None, Position(1, 1)))
+
         for func in node.functions:
             self.visit(func)
+
+        # 程序结束
+        self.quads.append(Quadruple('PROG', 'END', None, None, Position(1, 1)))
 
     def visit_FunctionNode(self, node):
         """访问函数节点"""
@@ -185,16 +200,30 @@ class SemanticAnalyzer:
 
         # 添加参数到符号表，并标记为已初始化
         for param_type, param_name in node.params:
-            self.add_symbol(param_name, param_type, self.current_scope, initialized=True)
+            # 检查参数是否已在当前作用域定义
+            existing_symbol = self.lookup_symbol(param_name, current_scope_only=True)
+            if existing_symbol:
+                self.error(f"Parameter '{param_name}' shadows existing symbol", node.position)
+            else:
+                self.add_symbol(param_name, param_type, self.current_scope, initialized=True)
 
         # 分析函数体
         self.visit(node.body)
 
-        # 如果函数没有return语句，添加默认return
-        if node.return_type == 'void':
-            self.quads.append(Quadruple('RET', None, None, None, node.position))
-        elif not any(isinstance(n, ReturnNode) for n in node.body.statements if isinstance(node.body, BlockNode)):
-            self.error(f"Function '{node.name}' should return a value", node.position)
+        # 对于非void函数，确保有return语句
+        if node.return_type != 'void' and node.name != 'main':
+            # 检查是否有return语句
+            has_return = False
+            if isinstance(node.body, BlockNode):
+                for stmt in node.body.statements:
+                    if isinstance(stmt, ReturnNode):
+                        has_return = True
+                        break
+            if not has_return:
+                self.warning(f"Function '{node.name}' should return a value", node.position)
+        elif node.return_type == 'void' and node.name != 'main':
+            # void函数可以没有return
+            pass
 
         # 退出函数作用域
         self.exit_scope()
@@ -414,10 +443,6 @@ class SemanticAnalyzer:
             self.error(f"Variable '{node.name}' not declared", node.position)
             return None
 
-        # 不再检查初始化状态，避免误报
-        # if not symbol.initialized and not symbol.is_function:
-        #     self.error(f"Variable '{node.name}' may be uninitialized", node.position)
-
         return node.name
 
     def visit_LiteralNode(self, node):
@@ -439,13 +464,11 @@ class SemanticAnalyzer:
         """访问函数调用节点"""
         # 检查函数是否存在
         symbol = self.lookup_symbol(node.name)
+
         if not symbol or not symbol.is_function:
-            # 如果是函数调用，不报错，因为可能在后文定义
-            if node.name != 'print':
-                # 先添加到符号表，假设它是函数
-                self.add_symbol(node.name, 'function', 0, True, True, 'int', [])
-                symbol = self.lookup_symbol(node.name)
-            else:
+            # 如果是未声明的函数调用，报错
+            if node.name not in ['print', 'printf']:
+                self.error(f"Function '{node.name}' not declared", node.position)
                 return None
 
         # 分析参数
@@ -459,10 +482,22 @@ class SemanticAnalyzer:
         if node.name == 'print':
             for arg in arg_results:
                 self.quads.append(Quadruple('PRINT', arg, None, None, node.position))
+        elif node.name == 'printf':
+            # printf的第一个参数是格式字符串
+            if arg_results:
+                format_str = arg_results[0]
+                # 传递格式字符串和后续参数
+                if len(arg_results) > 1:
+                    # 对于有参数的printf
+                    for i in range(1, len(arg_results)):
+                        self.quads.append(Quadruple('PRINTF', format_str, arg_results[i], f'arg{i}', node.position))
+                else:
+                    # 对于无参数的printf
+                    self.quads.append(Quadruple('PRINT', format_str, None, None, node.position))
         else:
             # 普通函数调用
-            for arg in arg_results:
-                self.quads.append(Quadruple('PARAM', arg, None, None, node.position))
+            for i, arg in enumerate(arg_results):
+                self.quads.append(Quadruple('PARAM', arg, None, f'arg{i}', node.position))
 
             # 生成调用
             temp_var = self.new_temp()
