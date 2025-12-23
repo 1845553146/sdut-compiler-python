@@ -193,9 +193,6 @@ class Parser:
         self.current_token = self.lexer.get_next_token()
         self.errors = []
 
-        # 调试：打印第一个token
-        # print(f"Parser initialized, first token: {self.current_token.type} '{self.current_token.value}'")
-
     def error(self, msg, token=None):
         """语法错误处理"""
         if token:
@@ -210,15 +207,11 @@ class Parser:
 
     def eat(self, token_type):
         """消费当前token"""
-        # 调试信息
-        # print(f"eat: expecting {token_type}, got {self.current_token.type} '{self.current_token.value}'")
-
         if self.current_token.type == token_type:
             token = self.current_token
             self.current_token = self.lexer.get_next_token()
             return token
         else:
-            # 打印更详细的错误信息
             expected = token_type
             got = f"{self.current_token.type} '{self.current_token.value}'"
             self.error(f"Expected {expected}, got {got}", self.current_token)
@@ -229,11 +222,7 @@ class Parser:
             program = self.parse_program()
             return program
         except Exception as e:
-            # 打印更详细的错误信息
             print(f"Parsing failed at token {self.current_token}: {e}")
-            # 注释掉堆栈跟踪，避免输出过多信息
-            # import traceback
-            # traceback.print_exc()
             return None
 
     def parse_program(self):
@@ -241,9 +230,6 @@ class Parser:
         functions = []
 
         while self.current_token.type != 'EOF':
-            # 调试信息：打印当前token
-            # print(f"parse_program: current_token = {self.current_token.type}, value = {self.current_token.value}")
-
             if self.current_token.type in ('INT', 'FLOAT', 'CHAR', 'VOID', 'BOOL'):
                 func = self.parse_function()
                 if func:
@@ -321,17 +307,14 @@ class Parser:
 
     def parse_block(self):
         """解析代码块"""
-        # print(f"DEBUG: Entering parse_block, current token: {self.current_token.type} '{self.current_token.value}'")  # 添加调试
         self.eat('LBRACE')
         statements = []
 
         while self.current_token.type != 'RBRACE' and self.current_token.type != 'EOF':
-            # print(f"DEBUG: In block loop, current token: {self.current_token.type} '{self.current_token.value}'")  # 添加调试
             stmt = self.parse_statement()
             if stmt:
                 statements.append(stmt)
 
-        # print(f"DEBUG: Exiting parse_block, current token: {self.current_token.type} '{self.current_token.value}'")  # 添加调试
         self.eat('RBRACE')
         return BlockNode(statements)
 
@@ -361,7 +344,7 @@ class Parser:
             return self.parse_for_statement()
         elif token_type == 'RETURN':
             return self.parse_return_statement()
-        elif token_type == 'PRINT':
+        elif token_type in ('PRINT', 'PRINTF'):  # 关键修改：同时处理PRINT和PRINTF
             return self.parse_print_statement()
         elif token_type == 'LBRACE':
             return self.parse_block()
@@ -374,8 +357,6 @@ class Parser:
 
     def parse_var_declaration(self):
         """解析变量声明"""
-        # print(f"DEBUG: Starting var declaration, current token: {self.current_token.type} '{self.current_token.value}'")
-
         var_type = self.current_token.value
         self.eat(self.current_token.type)
 
@@ -386,17 +367,13 @@ class Parser:
         if self.current_token.type != 'IDENTIFIER':
             self.error("Expected variable name")
         name = self.current_token.value
-        # print(f"DEBUG: Variable name: {name}")
         self.eat('IDENTIFIER')
         names.append(name)
 
         # 检查是否有初始化
         if self.current_token.type == 'ASSIGN':
-            # print(f"DEBUG: Found assignment operator")
             self.eat('ASSIGN')
-            # print(f"DEBUG: Before parse_expression, current token: {self.current_token.type} '{self.current_token.value}'")
             value = self.parse_expression()
-            # print(f"DEBUG: After parse_expression, current token: {self.current_token.type} '{self.current_token.value}'")
             values.append(value)
         else:
             values.append(None)
@@ -417,8 +394,6 @@ class Parser:
                 values.append(value)
             else:
                 values.append(None)
-
-        # print(f"DEBUG: Before expecting SEMICOLON, current token: {self.current_token.type} '{self.current_token.value}'")
 
         self.eat('SEMICOLON')
         return VarDeclNode(var_type, names, values)
@@ -441,15 +416,23 @@ class Parser:
         condition = self.parse_expression()
         self.eat('RPAREN')
 
-        then_block = self.parse_block()
+        then_block = self.parse_block_or_statement()
 
         # 检查是否有else
         else_block = None
         if self.current_token.type == 'ELSE':
             self.eat('ELSE')
-            else_block = self.parse_block()
+            else_block = self.parse_block_or_statement()
 
         return IfNode(condition, then_block, else_block)
+
+    def parse_block_or_statement(self):
+        """解析代码块或单条语句"""
+        if self.current_token.type == 'LBRACE':
+            return self.parse_block()
+        else:
+            # 单条语句
+            return BlockNode([self.parse_statement()])
 
     def parse_while_statement(self):
         """解析while循环"""
@@ -458,7 +441,7 @@ class Parser:
         condition = self.parse_expression()
         self.eat('RPAREN')
 
-        body = self.parse_block()
+        body = self.parse_block_or_statement()
         return WhileNode(condition, body)
 
     def parse_for_statement(self):
@@ -484,7 +467,7 @@ class Parser:
             update = self.parse_expression()
         self.eat('RPAREN')
 
-        body = self.parse_block()
+        body = self.parse_block_or_statement()
         return ForNode(init, condition, update, body)
 
     def parse_return_statement(self):
@@ -499,20 +482,51 @@ class Parser:
         return ReturnNode(expr)
 
     def parse_print_statement(self):
-        """解析print语句"""
-        self.eat('PRINT')
+        """解析print/printf语句"""
+        func_name = self.current_token.value
+        position = self.current_token.position
 
-        if self.current_token.type == 'LPAREN':
+        if func_name == 'print':
+            self.eat('PRINT')
+
+            # 检查是否有括号
+            has_paren = False
+            if self.current_token.type == 'LPAREN':
+                has_paren = True
+                self.eat('LPAREN')
+
+            expr = self.parse_expression()
+
+            if has_paren:
+                self.eat('RPAREN')
+
+            self.eat('SEMICOLON')
+            return CallNode('print', [expr], position)
+
+        elif func_name == 'printf':
+            self.eat('PRINTF')
             self.eat('LPAREN')
-            expr = self.parse_expression()
+
+            # 第一个参数必须是字符串
+            if self.current_token.type != 'STRING':
+                self.error("Expected format string in printf")
+            format_str = self.current_token.value
+            self.eat('STRING')
+
+            args = [LiteralNode(format_str, 'string', position)]
+
+            # 解析可选参数
+            while self.current_token.type == 'COMMA':
+                self.eat('COMMA')
+                expr = self.parse_expression()
+                args.append(expr)
+
             self.eat('RPAREN')
+            self.eat('SEMICOLON')
+
+            return CallNode('printf', args, position)
         else:
-            expr = self.parse_expression()
-
-        self.eat('SEMICOLON')
-
-        # 创建函数调用节点
-        return CallNode('print', [expr])
+            self.error(f"Unknown print function: {func_name}")
 
     def parse_function_call_statement(self):
         """解析函数调用语句"""
@@ -717,9 +731,9 @@ def test_parser():
         int sum = a + b * 2;
         
         if (sum > 30) {
-            print("Sum is large");
+            printf("Sum is large");
         } else {
-            print("Sum is small");
+            printf("Sum is small");
         }
         
         int i = 0;
