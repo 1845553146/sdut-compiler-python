@@ -1,0 +1,38 @@
+四元式中间代码:
+============================================================
+序号 | 操作符        | 操作数1   | 操作数2   | 结果
+------------------------------------------------------------
+  0 | (PROG      , START   ,         ,         )
+  1 | (FUNC      , main    ,         ,         )
+  2 | (=         , 10      ,         , t0      )
+  3 | (=         , t0      ,         , a       )
+  4 | (=         , 5       ,         , t1      )
+  5 | (=         , t1      ,         , b       )
+  6 | (ADD       , a       , b       , t2      )
+  7 | (=         , t2      ,         , sum     )
+  8 | (SUB       , a       , b       , t3      )
+  9 | (=         , t3      ,         , diff    )
+ 10 | (MUL       , a       , b       , t4      )
+ 11 | (=         , t4      ,         , product )
+ 12 | (DIV       , a       , b       , t5      )
+ 13 | (=         , t5      ,         , quotient)
+ 14 | (STRING    , a = %d, b = %d
+,         , t6      )
+ 15 | (PRINTF    , t6      , a       , arg1    )
+ 16 | (PRINTF    , t6      , b       , arg2    )
+ 17 | (STRING    , Sum: %d
+,         , t7      )
+ 18 | (PRINTF    , t7      , sum     , arg1    )
+ 19 | (STRING    , Difference: %d
+,         , t8      )
+ 20 | (PRINTF    , t8      , diff    , arg1    )
+ 21 | (STRING    , Product: %d
+,         , t9      )
+ 22 | (PRINTF    , t9      , product , arg1    )
+ 23 | (STRING    , Quotient: %d
+,         , t10     )
+ 24 | (PRINTF    , t10     , quotient, arg1    )
+ 25 | (=         , 0       ,         , t11     )
+ 26 | (RET       , t11     ,         ,         )
+ 27 | (ENDFUNC   ,         ,         ,         )
+ 28 | (PROG      , END     ,         ,         )
