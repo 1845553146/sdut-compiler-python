@@ -42,6 +42,7 @@ class Lexer:
         'for': 'FOR',
         'return': 'RETURN',
         'print': 'PRINT',
+        'printf': 'PRINTF',  # 添加printf支持
         'read': 'READ',
         'true': 'TRUE',
         'false': 'FALSE',
@@ -129,6 +130,8 @@ class Lexer:
         """跳过注释"""
         # 单行注释 //
         if self.current_char == '/' and self.peek() == '/':
+            self.advance()  # 跳过 /
+            self.advance()  # 跳过 /
             while self.current_char is not None and self.current_char != '\n':
                 self.advance()
             if self.current_char == '\n':
@@ -137,7 +140,7 @@ class Lexer:
         elif self.current_char == '/' and self.peek() == '*':
             self.advance()  # 跳过 /
             self.advance()  # 跳过 *
-            while self.current_token is not None:
+            while self.current_char is not None:
                 if self.current_char == '*' and self.peek() == '/':
                     self.advance()  # 跳过 *
                     self.advance()  # 跳过 /
@@ -231,7 +234,7 @@ class Lexer:
             self.advance()
             if self.current_char == 'n':
                 value = '\n'
-            elif self.current_char == 't':
+            elif self.current_token == 't':
                 value = '\t'
             elif self.current_char == "'":
                 value = "'"
@@ -364,7 +367,7 @@ def test_lexer():
         int b = 20;
         int sum = a + b * 2;
         if (sum > 20) {
-            print("Sum is greater than 20");
+            printf("Sum is greater than 20");
         }
         return 0;
     }
@@ -375,7 +378,8 @@ def test_lexer():
 
     print("Token列表:")
     for token in tokens:
-        print(f"  {token}")
+        if token.type != 'EOF':
+            print(f"  {token.type:12s} '{token.value}'")
 
 if __name__ == '__main__':
     test_lexer()
