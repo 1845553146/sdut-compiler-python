@@ -5,6 +5,7 @@
 import sys
 import os
 import argparse
+import time
 
 from lexer import Lexer
 from parser import Parser
@@ -17,6 +18,7 @@ class Compiler:
     def __init__(self, source_code=None, filename=None):
         self.source_code = source_code
         self.filename = filename
+        self.timestamp = time.strftime("%Y%m%d_%H%M%S")
         self.tokens = []
         self.ast = None
         self.quads = []
@@ -60,7 +62,7 @@ class Compiler:
             if len(display_tokens) > 0:
                 print("前20个Token:")
                 for i, token in enumerate(display_tokens[:20]):
-                    print(f"  [{i:2d}] {token}")
+                    print(f"  [{i:2d}] {token.type:12s} '{token.value}'")
                 if len(display_tokens) > 20:
                     print(f"  ... and {len(display_tokens) - 20} more tokens")
 
@@ -127,16 +129,21 @@ class Compiler:
         base_name = os.path.basename(self.filename) if self.filename else "source"
         base_name = os.path.splitext(base_name)[0]
 
+        # 添加时间戳以避免覆盖
+        timestamp = self.timestamp
+
         # 保存Token列表
-        with open(os.path.join(output_dir, f"{base_name}_tokens.txt"), "w", encoding="utf-8") as f:
+        token_file = os.path.join(output_dir, f"{base_name}_{timestamp}_tokens.txt")
+        with open(token_file, "w", encoding="utf-8") as f:
             f.write("Token列表:\n")
             f.write("=" * 60 + "\n")
             for i, token in enumerate(self.tokens):
                 if token.type != 'EOF':
-                    f.write(f"[{i:3d}] {token}\n")
+                    f.write(f"[{i:3d}] {token.type:12s} '{token.value}'\n")
 
         # 保存四元式
-        with open(os.path.join(output_dir, f"{base_name}_quads.txt"), "w", encoding="utf-8") as f:
+        quad_file = os.path.join(output_dir, f"{base_name}_{timestamp}_quads.txt")
+        with open(quad_file, "w", encoding="utf-8") as f:
             f.write("四元式中间代码:\n")
             f.write("=" * 60 + "\n")
             f.write("序号 | 操作符        | 操作数1   | 操作数2   | 结果\n")
@@ -146,13 +153,18 @@ class Compiler:
 
         # 保存错误信息
         if self.errors:
-            with open(os.path.join(output_dir, f"{base_name}_errors.txt"), "w", encoding="utf-8") as f:
+            error_file = os.path.join(output_dir, f"{base_name}_{timestamp}_errors.txt")
+            with open(error_file, "w", encoding="utf-8") as f:
                 f.write("编译错误:\n")
                 f.write("=" * 60 + "\n")
                 for error in self.errors:
                     f.write(f"{error}\n")
 
-        print(f"\n编译结果已保存到 {output_dir}/ 目录")
+        print(f"\n编译结果已保存到:")
+        print(f"  Token列表: {token_file}")
+        print(f"  四元式: {quad_file}")
+        if self.errors:
+            print(f"  错误信息: {error_file}")
 
 
 def main():
@@ -161,6 +173,7 @@ def main():
     parser.add_argument("input_file", nargs="?", help="Input source file")
     parser.add_argument("-o", "--output", help="Output directory", default="output")
     parser.add_argument("-e", "--example", action="store_true", help="Run example")
+    parser.add_argument("-n", "--no-overwrite", action="store_true", help="Don't overwrite existing files, add timestamp")
 
     args = parser.parse_args()
 
@@ -173,15 +186,15 @@ def main():
             int sum = a + b * 2;
 
             if (sum > 30) {
-                print("Sum is large");
+                printf("Sum is large");
             } else {
-                print("Sum is small");
+                printf("Sum is small");
             }
 
             int i = 0;
             while (i < 10) {
                 i = i + 1;
-                print(i);
+                printf("%d\\n", i);
             }
 
             return 0;
